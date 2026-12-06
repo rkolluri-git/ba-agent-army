@@ -1,0 +1,1 @@
+{"name":"ba-agent-army","version":"0.2.0","private":true,"type":"module","scripts":{"build":"tsc","test":"npm run build && node --test tests/*.mjs","start":"node dist/cli.js"},"devDependencies":{"typescript":"^5.8.3"},"engines":{"node":">=22"}}

@@ -12,6 +12,7 @@ function validateConfig(c: Config): void {
   for (const [name, value, max] of [['maxFiles',c.maxFiles,100000],['maxCommits',c.maxCommits,100000],['maxCalls',c.maxCalls,100000],['chunkChars',c.chunkChars,10000],['batchSize',c.batchSize,10]] as const) {
     if (value !== undefined && (!Number.isSafeInteger(value) || value < 1 || value > max)) throw Error(`Invalid ${name}`);
   }
+  if (c.sourceCache !== undefined && typeof c.sourceCache !== 'boolean') throw Error('sourceCache must be a boolean');
   if (c.allowedEndpoints !== undefined && (!Array.isArray(c.allowedEndpoints) || !c.allowedEndpoints.every(x => typeof x === 'string'))) throw Error('allowedEndpoints must be an array of URLs');
   checkEndpoint(c.endpoint ?? 'http://localhost:11434/v1/chat/completions', c.allowedEndpoints);
   resolveRoles(c.roles);
@@ -38,23 +39,26 @@ async function main(): Promise<void> {
   const c:Config=JSON.parse(fs.readFileSync(file,'utf8'));
   validateConfig(c);
   const root=outputLocation(c);
-  const {evidence,warnings,commit}=collect(c);
+  const previous=readBaseline(root,c.previousRun);
+  let sourceBaseline={};
+  if(c.sourceCache && c.previousRun){const cacheFile=path.join(root,c.previousRun,'source-cache.json');if(fs.existsSync(cacheFile)){const saved=JSON.parse(fs.readFileSync(cacheFile,'utf8'));if(saved.version===1)sourceBaseline=saved.entries;}}
+  const {evidence,warnings,commit,sourceCache,cacheHits}=collect(c,sourceBaseline);
   const total=c.maxCalls??150;
   const limits=allocateCalls(total);
   const used={extraction:0,gap:0,challenge:0};
   const estimatedExtraction=['document','code','history'].reduce((sum,kind)=>sum+Math.ceil(evidence.filter(e=>e.kind===kind).length/(c.batchSize??1)),0);
   if(process.argv.includes('--inventory')) {
-    console.log(JSON.stringify({commit,warnings,budget:{total,limits,estimatedExtractionCalls:estimatedExtraction,note:'Gap and challenge calls depend on extracted claims; reuse may reduce extraction calls.'},evidence:evidence.map(({content,...e})=>e)},null,2));
+    console.log(JSON.stringify({commit,warnings,budget:{total,limits,estimatedExtractionCalls:estimatedExtraction,note:'Gap and challenge calls depend on extracted claims; reuse may reduce extraction calls.'},evidence:evidence.map(e=>({id:e.id,kind:e.kind,source:e.source}))},null,2));
     return;
   }
-  const previous=readBaseline(root,c.previousRun);
   fs.mkdirSync(root,{recursive:true});
   const out=fs.mkdtempSync(path.join(root,'run-'));
+  if(c.sourceCache)writeJson(path.join(out,'source-cache.json'),{version:1,entries:sourceCache});
   const model=new Model(c), roles=resolveRoles(c.roles), claims:Claim[]=[], cache:CacheEntry[]=[], tasks:Task[]=[];
-  const settings=JSON.stringify({roles,areas:c.areas??[],model:c.model??'qwen2.5-coder:7b',endpoint:c.endpoint??'http://localhost:11434/v1/chat/completions',chunkChars:c.chunkChars??3000,systemPrompt:SYSTEM_PROMPT,extractionSuffix:EXTRACTION_SUFFIX,extractionSchemaVersion:EXTRACTION_SCHEMA_VERSION});
+  const settings=JSON.stringify({roles,areas:c.areas??[],model:c.model??'qwen2.5-coder:7b',endpoint:c.endpoint??'http://localhost:11434/v1/chat/completions',chunkChars:c.chunkChars??3000,systemPrompt:SYSTEM_PROMPT,extractionSuffix:EXTRACTION_SUFFIX,extractionSchemaVersion:EXTRACTION_SCHEMA_VERSION,chunkerVersion:1,redactionVersion:2});
   const ask=async(stage:keyof typeof used,instruction:string,data:unknown)=>{if(used[stage]>=limits[stage])throw Error('Stage call budget exceeded');used[stage]++;return model.ask(instruction,data);};
   if(estimatedExtraction>limits.extraction)warnings.push(`Extraction may need ${estimatedExtraction} calls before reuse, exceeding its ${limits.extraction}-call allocation; output may be incomplete.`);
-  const checkpoint=()=>{writeJson(path.join(out,'checkpoint.json'),{version:1,commit,claims,cache,tasks,warnings,modelCalls:model.calls});};
+  const checkpoint=()=>{writeJson(path.join(out,'checkpoint.json'),{version:1,commit,claims,cache,tasks,warnings,modelCalls:model.calls,sourceCacheHits:cacheHits});};
   checkpoint();
   let stopped=false;
   for(const kind of ['document','code','history'] as const) {

@@ -7,13 +7,14 @@ Reusable, read-only discovery pipeline for enterprise application knowledge. No 
 ```sh
 npm install
 npm test
+npm run lint
 cp examples/config.json config.json
 # Edit paths and model settings; output must be a separate directory outside both inputs.
 npm start -- config.json --inventory
 npm start -- config.json
 ```
 
-Inventory mode does not call a model. The default endpoint is a local OpenAI-compatible Ollama endpoint; install and run the configured model separately. For an approved remote endpoint, use HTTPS and add its exact URL to `allowedEndpoints`; supply `BA_API_KEY` via environment when needed. Remote access is denied by default. Endpoint allowlisting is not an organization policy engine: use your approved network controls, model provider and data classification rules. No model is bundled. Source text is sent to the configured endpoint. Do not use corporate material without authorization. Secret filtering is heuristic, not a DLP solution.
+Inventory mode does not call a model. The default endpoint is a local OpenAI-compatible Ollama endpoint; install and run the configured model separately. For an approved remote endpoint, use HTTPS and add its exact URL to `allowedEndpoints`; supply `BA_API_KEY` via environment when needed. Remote access is denied by default. Endpoint allowlisting is not an organization policy engine: use your approved network controls, model provider and data classification rules. No model is bundled. Source text is sent to the configured endpoint. Do not use corporate material without authorization. Secret filtering is heuristic, not a DLP solution. JWTs and common token/password lines are filtered, but undetected secrets and sensitive data may remain.
 
 ## Workflow
 
@@ -25,7 +26,7 @@ Read committed source (including comments), local text documents and bounded Git
 
 ## Integration boundaries
 
-This MVP uses sequential role-specific model calls and a separate challenge pass using the same configured model, not a live Paperclip deployment. Agent Markdown files are starter role definitions, not runtime configuration. GitHub input is a local clone; PR/issue/Jira ingestion, PDF/DOCX extraction, AST indexing, independent semantic QA, automatic incremental merging, token accounting and Confluence/Requirement Yogi native publishing are future work. Publication JSON is an unapproved handoff, not an API integration. No external writes are performed. The call budget is not a token or monetary budget. Each run writes a new `run-*` directory beneath the configured output directory, preserving prior runs and manual edits. Repeated runs rescan all inputs; compare snapshots and merge reviewed changes in Git. This is versioned regeneration, not an automatic merge into existing knowledge. Large repositories require additional indexing and batching. Tests cover local collection, schema checks and Markdown output, not live LLM accuracy or integration.
+This MVP uses sequential role-specific model calls and a separate challenge pass using the same configured model, not a live Paperclip deployment. Agent Markdown files are starter role definitions, not runtime configuration. GitHub input is a local clone; PR/issue/Jira ingestion, PDF/DOCX extraction, AST indexing, independent semantic QA, automatic incremental merging, token accounting and Confluence/Requirement Yogi native publishing are future work. Publication JSON is an unapproved handoff, not an API integration. No external writes are performed. The call budget is not a token or monetary budget. Each run writes a new `run-*` directory beneath the configured output directory, preserving prior runs and manual edits. Without the opt-in source cache, repeated runs rescan all inputs; compare snapshots and merge reviewed changes in Git. This is versioned regeneration, not an automatic merge into existing knowledge. Large repositories require additional indexing and batching. Tests cover local collection, schema checks and Markdown output, not live LLM accuracy or integration.
 
 ## Adapting the multi-BA workflow
 
@@ -58,3 +59,11 @@ npm run review -- export /path/to/output/run-abc123
 ```
 
 Approval and export require exactly one supported challenge result for each claim; missing, uncertain or unsupported assessments are blocked, even when a claim is marked approved. A changed or missing challenge file invalidates the review. Export writes a new local JSON handoff with approved claims and their challenge results; it does not publish anywhere. Older runs without a challenge-bound review manifest must be rerun. Review decisions are local files, not authenticated identities or a tamper-proof audit system. An export is blocked when the graph or its evidence metadata changes after the review manifest was created. The challenge is a separate call to the same model, not an independent model or proof of correctness. The human remains responsible for examining source material and challenge results. Optional external publication, Paperclip integration, verified release status, automatic three-way merging, durable resumption, and token/cost metering are not implemented.
+
+## Source caching and chunk boundaries
+
+Set `"sourceCache": true` on a run and on a later run set `"previousRun"` to the first run directory name. The later run reuses cached redacted text when a Git blob ID or historical commit and selected file list match. Documents are still read and hashed on every run to detect changes, but matching documents skip redaction. The collector still enumerates files and Git metadata and rechunks cached text; this is not a watcher or zero-scan index. Cache hits are recorded in `checkpoint.json`. Disabling the setting leaves source caching off.
+
+**The optional `source-cache.json` contains redacted source text, not just fingerprints.** Redaction can miss credentials and confidential content. Store outputs in an approved restricted location, do not commit or publish them, and remove caches according to your organization's retention rules. Cache files are created with restricted permissions where the operating system supports them. Cache data is local and assumes a trusted, unmodified prior run.
+
+TypeScript and JavaScript sources are split at top-level syntax boundaries when possible. An oversized declaration still must be split, falling back to line boundaries or character limits. Other languages use line-based splitting; these chunks do not guarantee complete functions. Offset references are into redacted text. Changes to redaction or chunking invalidate model-result reuse.

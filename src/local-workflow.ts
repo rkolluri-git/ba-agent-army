@@ -20,7 +20,7 @@ export function readBaseline(root:string, name?:string):{cache:CacheEntry[];clai
 export function writeJson(file:string,value:unknown):void {
   const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2)+'\n',{mode:0o600});fs.renameSync(tmp,file);
 }
-export function writeReports(out:string, claims:Claim[], evidence:Evidence[], previous:ReturnType<typeof readBaseline>, tasks:Task[], warnings:string[], calls:number):void {
+export function writeReports(out:string, claims:Claim[], evidence:Evidence[], previous:ReturnType<typeof readBaseline>, tasks:Task[], warnings:string[], calls:number, budget?:unknown):void {
   const metadata=evidence.map(({content,...e})=>({...e,fingerprint:evidenceKey({...e,content},'')}));
   writeJson(path.join(out,'evidence.json'),metadata);
   const nodes=claims.map(c=>({id:claimId(c),area:c.area,kind:c.kind,statement:c.statement,certainty:c.certainty,evidence:c.evidence}));
@@ -36,6 +36,8 @@ export function writeReports(out:string, claims:Claim[], evidence:Evidence[], pr
   fs.writeFileSync(path.join(out,'IMPACT.md'),`# Draft change impact\n\n${impacts.limitations}\n\nAdded: ${added.length}; removed: ${removed.length}; changed: ${changed.length}.\n\n## Affected areas\n${impacts.affectedAreas.map(a=>'- '+line(a)).join('\n')||'- None detected'}\n\n## Candidate changes\n${[...added.map(x=>`- Added: ${line(x.area)} — ${line(x.statement)}`),...removed.map(x=>`- Removed: ${line(x.area)} — ${line(x.statement)}`),...changed.map(x=>`- Changed evidence/certainty: ${line(x.area)} — ${line(x.statement)}`)].join('\n')||'- None detected'}\n`);
   const history=nodes.filter(n=>['bug','fix','risk'].includes(n.kind));
   writeJson(path.join(out,'defect-memory.json'),{status:'draft',limitations:'Historical claims are unverified and do not prove a fix was released or effective.',claims:history});
-  writeJson(path.join(out,'review.json'),{version:1,status:'draft',snapshotHash:hash(JSON.stringify({nodes,evidence:metadata})),claims:nodes.map(n=>({id:n.id,status:'pending'})),publication:'blocked'});
-  writeJson(path.join(out,'run.json'),{version:1,completedAt:new Date().toISOString(),status:tasks.some(t=>t.status==='failed'||t.status==='pending')?'partial':'complete',modelCalls:calls,tasks,warnings});
+  const challengeFile=path.join(out,'challenges.json');
+  const challengeHash=fs.existsSync(challengeFile)?hash(fs.readFileSync(challengeFile,'utf8')):null;
+  writeJson(path.join(out,'review.json'),{version:2,status:'draft',snapshotHash:hash(JSON.stringify({nodes,evidence:metadata})),challengeHash,claims:nodes.map(n=>({id:n.id,status:'pending'})),publication:'blocked'});
+  writeJson(path.join(out,'run.json'),{version:1,completedAt:new Date().toISOString(),status:tasks.some(t=>t.status==='failed'||t.status==='pending')?'partial':'complete',modelCalls:calls,budget,tasks,warnings});
 }

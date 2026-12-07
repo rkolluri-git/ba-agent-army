@@ -1,0 +1,1 @@
+{"repo":"/path/to/local/git-clone","documents":"/path/to/text-documents","output":"/path/to/new-private-knowledge-folder","endpoint":"http://localhost:11434/v1/chat/completions","model":"qwen2.5-coder:7b","allowRemote":false,"maxFiles":100,"maxCommits":30,"maxCalls":150,"areas":["Customer Management","Reporting","Operations"]}

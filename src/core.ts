@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 export type Evidence={id:string;kind:'code'|'document'|'history';source:string;content:string};
 export type Claim={area:string;kind:'requirement'|'behavior'|'rule'|'comment'|'bug'|'fix'|'decision'|'risk'|'question';statement:string;evidence:string[];certainty:'observed'|'inferred'|'historical'|'uncertain'};
 export type Gap={area:string;status:'matched'|'partial'|'conflict'|'document-only'|'code-only'|'uncertain';statement:string;claims:string[]};
-export type Config={repo:string;documents:string;output:string;model?:string;endpoint?:string;maxFiles?:number;maxCommits?:number;maxCalls?:number;allowedEndpoints?:string[];areas?:string[];roles?:RoleInstructions;chunkChars?:number;batchSize?:number};
+export type Config={repo:string;documents:string;output:string;model?:string;endpoint?:string;maxFiles?:number;maxCommits?:number;maxCalls?:number;allowedEndpoints?:string[];areas?:string[];roles?:RoleInstructions;chunkChars?:number;batchSize?:number;previousRun?:string};
 export const hash=(s:string):string=>createHash('sha256').update(s).digest('hex').slice(0,24);
 export const claimId=(c:Claim)=>'C-'+hash(JSON.stringify([c.area,c.kind,c.statement]));
 export const slug=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70)||'unknown';

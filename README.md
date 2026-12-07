@@ -25,7 +25,7 @@ Read committed source (including comments), local text documents and bounded Git
 
 ## Integration boundaries
 
-This MVP uses sequential role-specific model calls, not a live Paperclip deployment. Agent Markdown files are starter role definitions, not runtime configuration. GitHub input is a local clone; PR/issue/Jira ingestion, PDF/DOCX extraction, AST indexing, independent semantic QA, automatic incremental merging, token accounting and Confluence/Requirement Yogi native publishing are future work. Publication JSON is an unapproved handoff, not an API integration. No external writes are performed. The call budget is not a token or monetary budget. Each run writes a new `run-*` directory beneath the configured output directory, preserving prior runs and manual edits. Repeated runs rescan all inputs; compare snapshots and merge reviewed changes in Git. This is versioned regeneration, not an automatic merge into existing knowledge. Large repositories require additional indexing and batching. Tests cover local collection, schema checks and Markdown output, not live LLM accuracy or integration.
+This MVP uses sequential role-specific model calls and an independent challenge pass, not a live Paperclip deployment. Agent Markdown files are starter role definitions, not runtime configuration. GitHub input is a local clone; PR/issue/Jira ingestion, PDF/DOCX extraction, AST indexing, independent semantic QA, automatic incremental merging, token accounting and Confluence/Requirement Yogi native publishing are future work. Publication JSON is an unapproved handoff, not an API integration. No external writes are performed. The call budget is not a token or monetary budget. Each run writes a new `run-*` directory beneath the configured output directory, preserving prior runs and manual edits. Repeated runs rescan all inputs; compare snapshots and merge reviewed changes in Git. This is versioned regeneration, not an automatic merge into existing knowledge. Large repositories require additional indexing and batching. Tests cover local collection, schema checks and Markdown output, not live LLM accuracy or integration.
 
 ## Adapting the multi-BA workflow
 
@@ -42,3 +42,19 @@ Overrides replace the role's instruction; the CLI still supplies the required ou
 ## Limits and partial runs
 
 The default is one 3,000-character evidence chunk per request and a maximum of 150 calls; `batchSize`, `chunkChars`, and `maxCalls` can be adjusted. Character counts are not token counts, and model context limits vary. Inventory mode shows the evidence count before making calls. Invalid individual claims are omitted with a warning; failed model calls and exhausted budgets produce a partial draft with coverage warnings. Review `KNOWLEDGE.md` before relying on any run. Duplicate claims retain all evidence; differing certainty labels become uncertain. Redaction covers common key formats and credential assignments but can miss secrets and sensitive information, including unusual formats and personal data. Scan and approve sources separately before sending them to any model endpoint.
+
+## Local change intelligence and review
+
+Every analysis run creates a new run directory with a task log (`run.json`), crash-time checkpoint (`checkpoint.json`), claim-to-evidence graph (`knowledge-graph.json`), candidate change report (`IMPACT.md` and `impact-report.json`), historical bug/fix/risk catalog (`defect-memory.json`), and independent model challenge results (`challenges.json`). These are drafts, not verified facts. Tasks run sequentially in this implementation; the log is a local integration boundary, not a Paperclip integration or distributed task queue. Checkpoints aid inspection but cannot yet resume an interrupted run. Usage tracks calls, not token or dollar costs.
+
+To reuse unchanged analysis, set `previousRun` in the config to the name of a completed prior run directory under the same output root (for example `"previousRun": "run-abc123"`). Single-item batches from the same model, endpoint, roles, taxonomy and chunk settings are reused when source and redacted content match. Batches with rejected claims or failures are not cached. Gap analysis and challenge calls are rerun. The impact report compares the two runs; incomplete coverage can look like removed knowledge. Prior human edits are preserved in their original run, not automatically merged into the new run. Run selection is explicit; no latest pointer is modified.
+
+Review the generated claims, evidence, gaps, challenges and coverage warnings. Record a decision for each claim locally (a reviewer label is required):
+
+```sh
+npm run review -- decide /path/to/output/run-abc123 C-CLAIMID approved "Reviewer name"
+npm run review -- decide /path/to/output/run-abc123 C-OTHERID rejected "Reviewer name"
+npm run review -- export /path/to/output/run-abc123
+```
+
+Export writes a new local JSON handoff containing only approved claims; it does not publish anywhere. Review decisions are local files, not authenticated identities or a tamper-proof audit system. An export is blocked when the graph or its evidence metadata changes after the review manifest was created. The human remains responsible for examining source material and challenge results. Optional external publication, Paperclip integration, verified release status, automatic three-way merging, durable resumption, and token/cost metering are not implemented.

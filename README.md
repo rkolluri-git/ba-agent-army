@@ -26,3 +26,15 @@ Read committed source (including comments), local text documents and bounded Git
 ## Integration boundaries
 
 This MVP uses sequential role-specific model calls, not a live Paperclip deployment. Agent Markdown files are starter role definitions, not runtime configuration. GitHub input is a local clone; PR/issue/Jira ingestion, PDF/DOCX extraction, AST indexing, independent semantic QA, incremental updates, token accounting and Confluence/Requirement Yogi native publishing are future work. Publication JSON is an unapproved handoff, not an API integration. No external writes are performed. The call budget is not a token or monetary budget. Use a new output directory for each run; compare and merge reviewed changes in Git. Large repositories require additional indexing and batching. Tests cover local collection, schema checks and Markdown output, not live LLM accuracy or integration.
+
+## Adapting the multi-BA workflow
+
+The CLI coordinates document, technical/functional knowledge, historical intelligence and gap-analysis roles sequentially. Each source role receives a batch of evidence and must return structured, evidence-linked claims; the gap role compares claims within an area. The default instructions are in `src/roles.ts`. To adapt a role, add a `roles` object to your config, for example:
+
+```json
+"roles": {
+  "document": "Document BA: extract requirements and policy rules using the configured area taxonomy."
+}
+```
+
+Overrides replace the role's instruction; the CLI still supplies the required output schema and validates reference IDs. Only `document`, `code`, `history`, and `gap` are supported. Role instructions should describe the intended analysis without requesting external actions. Agent files in `agents/` describe additional roles for a future orchestrator; they are not automatically executed. This is a local sequential framework and does not deploy or integrate Paperclip. Review generated claims and evidence before using or publishing them. The publication draft is an integration boundary for a separately built, approved publisher; it does not publish to Confluence or Requirement Yogi.
